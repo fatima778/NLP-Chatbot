@@ -17,5 +17,5 @@ WiLI-2018 (Thoma, M.), https://doi.org/10.5281/zenodo.841984
 Roman Urdu is only detected by a small word list, not by the trained model.
 
 ## Group members
-- Name (Roll No.)
-- Name (Roll No.)
+- Fatima Khalid Siddiqui (BSE-23S-061)
+- Farheen Naz (BSE-23S-109)
