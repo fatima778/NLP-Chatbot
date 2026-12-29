@@ -1,13 +1,22 @@
-"""Bilingual (English-Urdu) chatbot with an analyzer tab."""
+
+"""Bilingual (English-Urdu) chatbot with a language analyzer tab."""
+
 import gradio as gr
 
-from language_detection import download_dataset, load_data, preprocess, train_model
+from language_detection import (
+    download_dataset,
+    load_data,
+    preprocess,
+    train_model
+)
+
 
 # Train the language detection model once when the app starts
 download_dataset()
 model = train_model(*load_data("train"))
 
-# Rule-based part: keywords and sample answers for each topic
+
+# Topics and sample answers
 TOPICS = {
     "Fees": {
         "keywords": {"fee", "fees", "challan", "فیس", "چالان"},
@@ -46,6 +55,9 @@ TOPICS = {
         "Roman Urdu": "Main theek hoon, shukriya. Aap kaise hain?",
     },
 }
+
+
+# Default responses
 FALLBACK = {
     "Roman Urdu": "Fees, exams, admission ya timing ke baare mein poochein.",
     "English": "Please ask about fees, exams, admission or timing.",
@@ -53,13 +65,15 @@ FALLBACK = {
 }
 
 
-# Roman Urdu uses English letters, so a word list (rule-based) detects it
-ROMAN_URDU = {"kya", "haal", "hai", "hain", "aap", "kaise", "kab", "mujhe",
-              "chahiye", "kitni", "salam", "kahan", "ka", "ki"}
+# Rule-based Roman Urdu detection
+ROMAN_URDU = {
+    "kya", "haal", "hai", "hain", "aap", "kaise", "kab",
+    "mujhe", "chahiye", "kitni", "salam", "kahan", "ka", "ki"
+}
 
 
 def find_topic(words):
-    """Return the first topic that has a keyword in the message."""
+    """Find a topic using keywords."""
     for name, topic in TOPICS.items():
         if topic["keywords"] & set(words):
             return name
@@ -67,50 +81,336 @@ def find_topic(words):
 
 
 def respond(message, history):
-    """Reply in the detected language and prepare the analysis."""
+    """Detect language, generate response and prepare analysis."""
+
     cleaned = preprocess(message)
-    words = cleaned.split()  # tokenization
+    words = cleaned.split()
+
     if not words:
         raise gr.Error("Please enter some words.")
 
-    # Language of the whole message, then of each word
+    # Detect overall language using the trained model
     scores = model.predict_proba([message])[0]
-    overall = {str(label): float(s) for label, s in zip(model.classes_, scores)}
+
+    overall = {
+        str(label): float(score)
+        for label, score in zip(model.classes_, scores)
+    }
+
     language = max(overall, key=overall.get)
+
+    # Detect individual word labels
     labels = [str(label) for label in model.predict(words)]
 
-    # Two or more Roman Urdu words mean the message is Roman Urdu
+    # Rule-based Roman Urdu detection
     if len(ROMAN_URDU & set(words)) >= 2:
-        language = overall = "Roman Urdu"
-        labels = ["Roman Urdu" if w in ROMAN_URDU else l for w, l in zip(words, labels)]
+        language = "Roman Urdu"
+        overall = {"Roman Urdu": 1.0}
 
+        labels = [
+            "Roman Urdu" if word in ROMAN_URDU else label
+            for word, label in zip(words, labels)
+        ]
+
+    # Find topic and generate response
     topic = find_topic(words)
-    reply = TOPICS[topic][language] if topic else FALLBACK[language]
-    history = history + [{"role": "user", "content": message},
-                         {"role": "assistant", "content": reply}]
 
+    reply = (
+        TOPICS[topic][language]
+        if topic
+        else FALLBACK[language]
+    )
+
+    # Update chat history
+    history = history or []
+
+    history = history + [
+        {"role": "user", "content": message},
+        {"role": "assistant", "content": reply}
+    ]
+
+    # NLP processing details
     ngrams = model[0].build_analyzer()(message)[:15]
-    steps = (f"Original: {message}\nCleaned: {cleaned}\nTokens: {words}\n"
-             f"Character n-grams (first 15): {ngrams}\n"
-             f"Matched topic: {topic or 'None'}\n"
-             f"Words: " + ", ".join(f"{name} {labels.count(name) / len(words):.0%}"
-                               for name in sorted(set(labels))))
-    highlighted = [(word + " ", label) for word, label in zip(words, labels)]
+
+    steps = (
+        f"Original Text: {message}\n"
+        f"Cleaned Text: {cleaned}\n"
+        f"Tokens: {words}\n"
+        f"Character N-grams (first 15): {ngrams}\n"
+        f"Matched Topic: {topic or 'None'}\n"
+        f"Word Analysis: "
+        + ", ".join(
+            f"{name}: {labels.count(name) / len(words):.0%}"
+            for name in sorted(set(labels))
+        )
+    )
+
+    highlighted = [
+        (word + " ", label)
+        for word, label in zip(words, labels)
+    ]
+
     return "", history, overall, highlighted, steps
 
 
-with gr.Blocks(title="Bilingual Chatbot") as demo:
-    gr.Markdown("# Bilingual Chatbot (English / اردو)\nSample answers only.")
-    with gr.Tab("Chat"):
-        chat = gr.Chatbot(label="Chat")
-        box = gr.Textbox(label="Your question", placeholder="Type and press Enter")
-        gr.Examples([["What is the fee?"], ["امتحان کب ہیں؟"], ["kya haal hai"]], inputs=box)
-    with gr.Tab("Analyzer"):
-        overall_out = gr.Label(label="Overall language")
-        words_out = gr.HighlightedText(
-            label="Word by word", color_map={"English": "blue", "Urdu": "green", "Roman Urdu": "orange"})
-        steps_out = gr.Textbox(label="Processing steps", lines=8)
-    box.submit(respond, [box, chat], [box, chat, overall_out, words_out, steps_out])
+# Black, charcoal grey and navy blue design
+custom_css = """
+/* Main application */
+.gradio-container {
+    background: #151922 !important;
+    color: #E8EDF5 !important;
+    font-family: 'Segoe UI', Arial, sans-serif !important;
+    max-width: 1200px !important;
+    margin: auto !important;
+}
 
+/* Main title */
+#main-title {
+    background: linear-gradient(120deg, #101722, #243B5A) !important;
+    border: 1px solid #435A78 !important;
+    border-radius: 18px !important;
+    padding: 30px !important;
+    text-align: center !important;
+    margin-bottom: 22px !important;
+    box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3) !important;
+}
+
+#main-title h1 {
+    color: #FFFFFF !important;
+    font-size: 34px !important;
+    font-weight: 750 !important;
+    letter-spacing: 1px !important;
+}
+
+#main-title h3,
+#main-title p {
+    color: #C5D2E2 !important;
+    font-size: 16px !important;
+}
+
+/* Main headings */
+h1, h2, h3, h4 {
+    color: #EDF2F8 !important;
+}
+
+/* Panels */
+.gr-panel,
+.gr-box,
+.block {
+    background: #252C37 !important;
+    border: 1px solid #414D5E !important;
+    border-radius: 13px !important;
+}
+
+/* Labels and normal text */
+label,
+.gradio-container p,
+.gradio-container span {
+    color: #D5DDE8 !important;
+}
+
+/* Input fields */
+textarea,
+input {
+    background: #1B222D !important;
+    color: #FFFFFF !important;
+    border: 1px solid #53647A !important;
+    border-radius: 10px !important;
+    font-size: 16px !important;
+    padding: 12px !important;
+}
+
+/* Placeholder */
+textarea::placeholder,
+input::placeholder {
+    color: #9BAABD !important;
+}
+
+/* Buttons */
+.gradio-container button {
+    background: #263F61 !important;
+    color: #FFFFFF !important;
+    border: 1px solid #506C91 !important;
+    border-radius: 9px !important;
+    font-weight: 600 !important;
+    transition: 0.2s ease !important;
+}
+
+.gradio-container button:hover {
+    background: #385779 !important;
+    border-color: #7894B5 !important;
+}
+
+/* Tabs */
+button[role="tab"] {
+    background: #252C37 !important;
+    color: #C9D4E2 !important;
+    border: 1px solid #414D5E !important;
+    border-radius: 9px !important;
+}
+
+button[role="tab"][aria-selected="true"] {
+    background: #263F61 !important;
+    color: #FFFFFF !important;
+    border-color: #6B86A8 !important;
+}
+
+/* Chat messages */
+.message {
+    border-radius: 12px !important;
+}
+
+/* Analyzer output */
+.output-markdown,
+.prose {
+    color: #E0E7F0 !important;
+}
+
+/* Dropdowns */
+select {
+    background: #1B222D !important;
+    color: #FFFFFF !important;
+    border: 1px solid #53647A !important;
+}
+
+/* Scrollbar */
+* {
+    scrollbar-color: #53647A #1B222D;
+}
+
+/* Hide footer */
+footer {
+    display: none !important;
+}
+"""
+
+
+# Build the Gradio interface
+with gr.Blocks(
+    title="Bilingual Chatbot",
+    theme=gr.themes.Soft(
+        primary_hue="slate",
+        secondary_hue="slate",
+        neutral_hue="gray"
+    ),
+    css=custom_css
+) as demo:
+
+    # Header
+    gr.Markdown(
+        """
+        # Bilingual Chatbot
+        ### English • Urdu • Roman Urdu Language Detection
+        """,
+        elem_id="main-title"
+    )
+
+    gr.Markdown(
+        "An NLP-based chatbot that detects language and answers university-related questions."
+    )
+
+    with gr.Tabs():
+
+        # Chat Assistant Tab
+        with gr.Tab("Chat Assistant"):
+
+            gr.Markdown("### Welcome! Ask your question below.")
+
+            chat = gr.Chatbot(
+                label="Conversation",
+                height=380
+            )
+
+            box = gr.Textbox(
+                label="Enter Your Message",
+                placeholder="Type in English, Urdu or Roman Urdu...",
+                lines=2
+            )
+
+            with gr.Row():
+                submit_btn = gr.Button(
+                    "Send Message",
+                    variant="primary"
+                )
+
+                clear_btn = gr.Button("Clear Chat")
+
+            gr.Examples(
+                examples=[
+                    ["What is the fee?"],
+                    ["امتحان کب ہیں؟"],
+                    ["kya haal hai"],
+                    ["How can I apply for admission?"]
+                ],
+                inputs=box
+            )
+
+        # Language Analyzer Tab
+        with gr.Tab("Language Analyzer"):
+
+            gr.Markdown("### Language Detection Analysis")
+
+            overall_out = gr.Label(
+                label="Detected Language"
+            )
+
+            words_out = gr.HighlightedText(
+                label="Word-by-Word Analysis",
+                color_map={
+                    "English": "#64748B",
+                    "Urdu": "#334E68",
+                    "Roman Urdu": "#94A3B8"
+                }
+            )
+
+            steps_out = gr.Textbox(
+                label="NLP Processing Steps",
+                lines=10,
+                interactive=False
+            )
+
+    # Submit using Enter
+    box.submit(
+        respond,
+        inputs=[box, chat],
+        outputs=[
+            box,
+            chat,
+            overall_out,
+            words_out,
+            steps_out
+        ]
+    )
+
+    # Submit using button
+    submit_btn.click(
+        respond,
+        inputs=[box, chat],
+        outputs=[
+            box,
+            chat,
+            overall_out,
+            words_out,
+            steps_out
+        ]
+    )
+
+    # Clear chat and analyzer
+    clear_btn.click(
+        lambda: ([], None, None, None),
+        outputs=[
+            chat,
+            overall_out,
+            words_out,
+            steps_out
+        ]
+    )
+
+
+# Launch application
 if __name__ == "__main__":
-    demo.launch(share=True)
+    demo.launch(
+        server_name="127.0.0.1",
+        server_port=8001,
+        share=False
+    )
