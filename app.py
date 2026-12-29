@@ -1,4 +1,3 @@
-
 """Bilingual (English-Urdu) chatbot with a language analyzer tab."""
 
 import gradio as gr
@@ -59,9 +58,9 @@ TOPICS = {
 
 # Default responses
 FALLBACK = {
-    "Roman Urdu": "Fees, exams, admission ya timing ke baare mein poochein.",
-    "English": "Please ask about fees, exams, admission or timing.",
-    "Urdu": "براہ کرم فیس، امتحان، داخلے یا اوقات کے بارے میں پوچھیں۔",
+    "Roman Urdu": "Maazrat, mujhe is topic par train nahi kiya gaya. Aap fees, exams, admission ya timing ke baare mein pooch sakte hain.",
+    "English": "Sorry, I am not trained on this topic. You can ask me about fees, exams, admission or timing.",
+    "Urdu": "معذرت، مجھے اس موضوع پر تربیت نہیں دی گئی۔ آپ فیس، امتحانات، داخلے یا اوقات کے بارے میں پوچھ سکتے ہیں۔",
 }
 
 
@@ -287,13 +286,7 @@ footer {
 
 # Build the Gradio interface
 with gr.Blocks(
-    title="Bilingual Chatbot",
-    theme=gr.themes.Soft(
-        primary_hue="slate",
-        secondary_hue="slate",
-        neutral_hue="gray"
-    ),
-    css=custom_css
+    title="Bilingual Chatbot"
 ) as demo:
 
     # Header
@@ -410,7 +403,12 @@ with gr.Blocks(
 # Launch application
 if __name__ == "__main__":
     demo.launch(
-        server_name="127.0.0.1",
-        server_port=8001,
-        share=False
+        server_name="127.0.0.1",  # Gradio picks a free port automatically
+        share=False,
+        theme=gr.themes.Soft(
+            primary_hue="slate",
+            secondary_hue="slate",
+            neutral_hue="gray"
+        ),
+        css=custom_css
     )
